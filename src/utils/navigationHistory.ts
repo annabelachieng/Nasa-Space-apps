@@ -24,6 +24,7 @@ const VALID_SECTIONS: ReadonlySet<AppSection> = new Set([
   'story',
   'trivia',
   'builder',
+  'comms',
 ]);
 
 const VALID_JOURNEY_STEPS: ReadonlySet<JourneyStep> = new Set([
@@ -98,6 +99,8 @@ export function hashForSnapshot(snapshot: NavSnapshot): string {
     base = '#trivia';
   } else if (snapshot.activeSection === 'builder') {
     base = '#builder';
+  } else if (snapshot.activeSection === 'comms') {
+    base = '#comms';
   }
 
   return snapshot.rosterOpen ? `${base}?roster=1` : base;
@@ -182,7 +185,7 @@ export function parseHashToSnapshot(rawHash: string): NavSnapshot | null {
     };
   }
 
-  if (head === 'trivia' || head === 'builder') {
+  if (head === 'trivia' || head === 'builder' || head === 'comms') {
     return {
       ...DEFAULT_NAV_SNAPSHOT,
       activeSection: head,

@@ -24,7 +24,15 @@ export type MotionEnvironment =
   | 'mercury-orbit'
   | 'reentry-splashdown';
 
-export type AppSection = 'landing' | 'journeys' | 'explore' | 'timeline' | 'story' | 'trivia' | 'builder';
+export type AppSection =
+  | 'landing'
+  | 'journeys'
+  | 'explore'
+  | 'timeline'
+  | 'story'
+  | 'trivia'
+  | 'builder'
+  | 'comms';
 
 export type JourneyStep =
   | 'categories'

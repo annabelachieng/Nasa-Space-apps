@@ -25,8 +25,18 @@ import { TriviaView } from './components/TriviaView';
 import { BuilderView } from './components/BuilderView';
 import { SpacecraftImage } from './components/SpacecraftImage';
 import { LandingView } from './components/LandingView';
+import { AuthWelcomeView } from './components/AuthWelcomeView';
 import { JourneysHubView } from './components/JourneysHubView';
+import { MissionCommsView } from './components/MissionCommsView';
 import { TwinklingStarfield } from './components/TwinklingStarfield';
+import { useFirebase } from './contexts/FirebaseContext';
+import {
+  clearMissionLogsInCloud,
+  loadUserCloudState,
+  saveCraftProgressToCloud,
+  saveCustomCraftToCloud,
+  saveMissionLogEntryToCloud,
+} from './utils/firestoreSync';
 import {
   getCraftProgress,
   isCraftBadgeEarned,
@@ -37,6 +47,7 @@ import {
   appendMissionMilestone,
   clearMissionLogStorage,
   loadMissionLog,
+  saveMissionLog,
   syncMissionLogWithBadgeProgress,
 } from './utils/missionLog';
 import {
@@ -88,27 +99,170 @@ export default function App() {
   const [unlockedBannerCraft, setUnlockedBannerCraft] =
     useState<SpacecraftData | null>(null);
 
+  const {
+    user,
+    authReady,
+    profileReady,
+    signingIn,
+    authError,
+    signIn,
+    clearAuthError,
+  } = useFirebase();
+  const [guestContinued, setGuestContinued] = useState(false);
+  const prevUserUidRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const prevUid = prevUserUidRef.current;
+    const nextUid = user?.uid ?? null;
+    if (prevUid && !nextUid) {
+      setGuestContinued(false);
+      setActiveSection('landing');
+    }
+    prevUserUidRef.current = nextUid;
+  }, [user]);
+
+  const showAuthWelcome = authReady && !user && !guestContinued;
+
   const activeCraft = SPACECRAFT_LIST[activeCraftIdx] ?? SPACECRAFT_LIST[0];
   const activeCategory =
     SPACECRAFT_CATEGORIES.find((c) => c.id === activeCraft.categoryId) ??
     SPACECRAFT_CATEGORIES[0];
+
+  const syncedUidRef = useRef<string | null>(null);
+  const customCraftHydratedRef = useRef(false);
+
+  // Sync local progress & load cloud progress once per verified sign-in session
+  useEffect(() => {
+    if (!user || !profileReady) {
+      syncedUidRef.current = null;
+      return;
+    }
+    if (syncedUidRef.current === user.uid) return;
+    syncedUidRef.current = user.uid;
+
+    let cancelled = false;
+    loadUserCloudState(user.uid)
+      .then(async ({ badgeProgress: cloudBadges, missionLog: cloudLogs, customCraft }) => {
+        if (cancelled) return;
+
+        // Merge local and cloud craftProgress
+        const localBadges = loadBadgeProgress();
+        const mergedBadges: BadgeProgressMap = { ...cloudBadges };
+        const craftIdsToUpload: string[] = [];
+
+        for (const craftId of Object.keys(localBadges)) {
+          const local = localBadges[craftId];
+          const cloud = cloudBadges[craftId];
+          if (!cloud) {
+            mergedBadges[craftId] = local;
+            craftIdsToUpload.push(craftId);
+          } else {
+            const partsSet = new Set([...cloud.partsVisited, ...local.partsVisited]);
+            const merged = {
+              partsVisited: Array.from(partsSet),
+              motionVisited: cloud.motionVisited || local.motionVisited,
+              timelineVisited: cloud.timelineVisited || local.timelineVisited,
+              storyCompleted: cloud.storyCompleted || local.storyCompleted,
+              badgeEarnedAt: cloud.badgeEarnedAt || local.badgeEarnedAt,
+            };
+            mergedBadges[craftId] = merged;
+            if (
+              merged.partsVisited.length !== cloud.partsVisited.length ||
+              merged.motionVisited !== cloud.motionVisited ||
+              merged.timelineVisited !== cloud.timelineVisited ||
+              merged.storyCompleted !== cloud.storyCompleted
+            ) {
+              craftIdsToUpload.push(craftId);
+            }
+          }
+        }
+
+        saveBadgeProgress(mergedBadges);
+        setBadgeProgress(mergedBadges);
+
+        // Merge local and cloud mission logs
+        const localLogs = loadMissionLog();
+        const byId = new Map<string, MissionLogEntry>();
+        for (const item of cloudLogs) byId.set(item.id, item);
+        const logsToUpload: MissionLogEntry[] = [];
+        for (const item of localLogs) {
+          if (!byId.has(item.id)) {
+            byId.set(item.id, item);
+            logsToUpload.push(item);
+          }
+        }
+        const mergedLogs = syncMissionLogWithBadgeProgress(
+          Array.from(byId.values()).sort((a, b) => a.timestamp - b.timestamp),
+          mergedBadges
+        );
+        saveMissionLog(mergedLogs);
+        setMissionLog(mergedLogs);
+
+        if (customCraft) {
+          customCraftHydratedRef.current = true;
+          setCustomCraftConfig(customCraft);
+        }
+
+        for (const cid of craftIdsToUpload) {
+          await saveCraftProgressToCloud(user.uid, cid, mergedBadges[cid]);
+        }
+        for (const logItem of logsToUpload.slice(0, 40)) {
+          await saveMissionLogEntryToCloud(user.uid, logItem);
+        }
+      })
+      .catch(() => {
+        // Error already logged by handleFirestoreError
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [profileReady, user]);
+
+  // Debounced cloud sync for customCraftConfig changes (>= 1s)
+  useEffect(() => {
+    if (!user || !profileReady) return;
+    if (customCraftHydratedRef.current) {
+      customCraftHydratedRef.current = false;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void saveCustomCraftToCloud(user.uid, customCraftConfig);
+    }, 1100);
+    return () => window.clearTimeout(timer);
+  }, [customCraftConfig, profileReady, user]);
 
   const recordMissionLogEntry = useCallback(
     (
       entry: Omit<MissionLogEntry, 'timestamp'> & { timestamp?: number },
       allowScoreUpdate = false
     ) => {
-      setMissionLog((prev) =>
-        appendMissionMilestone(prev, entry, allowScoreUpdate)
-      );
+      const stamped: MissionLogEntry = {
+        ...entry,
+        timestamp: entry.timestamp ?? Date.now(),
+      };
+      let shouldSyncCloud = false;
+      setMissionLog((prev) => {
+        const exists = prev.some((e) => e.id === stamped.id);
+        if (!exists || allowScoreUpdate) {
+          shouldSyncCloud = true;
+        }
+        return appendMissionMilestone(prev, stamped, allowScoreUpdate);
+      });
+      if (shouldSyncCloud && user && profileReady) {
+        void saveMissionLogEntryToCloud(user.uid, stamped);
+      }
     },
-    []
+    [profileReady, user]
   );
 
   const handleClearMissionLog = useCallback(() => {
     clearMissionLogStorage();
     setMissionLog([]);
-  }, []);
+    if (user && profileReady) {
+      void clearMissionLogsInCloud(user.uid);
+    }
+  }, [profileReady, user]);
 
   const recordCraftMilestone = useCallback(
     (
@@ -149,10 +303,13 @@ export default function App() {
           [craftId]: updated,
         };
         saveBadgeProgress(nextMap);
+        if (user && profileReady) {
+          void saveCraftProgressToCloud(user.uid, craftId, updated);
+        }
         return nextMap;
       });
     },
-    []
+    [profileReady, user]
   );
 
   const handleSelectCraft = useCallback((craft: SpacecraftData) => {
@@ -550,19 +707,59 @@ export default function App() {
         </div>
       )}
 
+      {/* Opening Auth Gate: subtle loader while checking session, then Sign In / Sign Up page */}
+      {!authReady && (
+        <div
+          role="status"
+          aria-label="Preparing Cosmic Frontlines"
+          className="fixed inset-0 z-50 bg-[#0b1222] flex items-center justify-center"
+        >
+          <TwinklingStarfield count={75} />
+          <div className="relative z-10 flex flex-col items-center gap-3 text-center px-6">
+            <img
+              src="/assets/aistudio/SPACE_EXPLORER_076373b2.png"
+              alt="Cosmic Frontlines Space Explorer logo"
+              referrerPolicy="no-referrer"
+              className="w-16 h-16 rounded-2xl object-cover border border-slate-700/80 shadow-lg"
+            />
+            <div className="w-6 h-6 rounded-full border-2 border-amber-400/30 border-t-amber-400 animate-spin" />
+            <span className="text-xs font-semibold uppercase tracking-widest text-amber-200/80">
+              Cosmic Frontlines
+            </span>
+          </div>
+        </div>
+      )}
+
+      {showAuthWelcome && (
+        <AuthWelcomeView
+          signingIn={signingIn}
+          authError={authError}
+          onGoogleAuth={signIn}
+          onContinueAsGuest={() => {
+            clearAuthError();
+            setGuestContinued(true);
+          }}
+          onClearError={clearAuthError}
+        />
+      )}
+
       {/* First Page: Cosmic Frontlines Twinkling Cosmos Landing Cover */}
-      {activeSection === 'landing' && (
+      {authReady && !showAuthWelcome && activeSection === 'landing' && (
         <LandingView
           onStartJourney={() => {
             sfx.playPartSelect();
             setJourneyStep('categories');
             setActiveSection('journeys');
           }}
+          onOpenAuth={() => {
+            clearAuthError();
+            setGuestContinued(false);
+          }}
         />
       )}
 
-      {/* Clean 3-Zone Top Bar (hidden on full-bleed Landing cover) */}
-      {activeSection !== 'landing' && (
+      {/* Clean 3-Zone Top Bar (hidden on full-bleed Landing cover & Auth opening page) */}
+      {authReady && !showAuthWelcome && activeSection !== 'landing' && (
         <TopBar
           activeSection={activeSection}
           onSelectSection={(sec) => {
@@ -575,7 +772,7 @@ export default function App() {
       )}
 
       {/* Mission Badge Unlocked Toast */}
-      {unlockedBannerCraft && activeSection !== 'landing' && (
+      {!showAuthWelcome && unlockedBannerCraft && activeSection !== 'landing' && (
         <div className="fixed top-16 left-1/2 -translate-x-1/2 z-40 w-[min(92vw,460px)] bg-[#0b1020] border border-amber-400 rounded-xl px-4 py-3 shadow-2xl flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <Award className="w-6 h-6 text-amber-400 shrink-0" />
@@ -796,6 +993,29 @@ export default function App() {
               true
             );
           }}
+        />
+      )}
+
+      {/* Firebase Auth Error Toast */}
+      {authError && !showAuthWelcome && activeSection !== 'landing' && (
+        <div className="fixed bottom-4 right-4 z-50 max-w-sm bg-[#0b1020] border border-rose-500/60 rounded-xl px-4 py-3 shadow-2xl flex items-start justify-between gap-3">
+          <div className="text-xs text-rose-200 leading-snug">{authError}</div>
+          <button
+            type="button"
+            onClick={clearAuthError}
+            aria-label="Dismiss auth error"
+            className="text-slate-400 hover:text-white cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Mission Specialist AI, Live Voice & Live Translation View */}
+      {activeSection === 'comms' && (
+        <MissionCommsView
+          activeCraft={activeCraft}
+          activeCategory={activeCategory}
         />
       )}
 

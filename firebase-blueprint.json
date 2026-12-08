@@ -1,0 +1,298 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated explorer profile for Google Sign-In users.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication user UID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Explorer display name from Google Sign-In.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "description": "Verified email address.",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Profile avatar URL or empty string.",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["uid", "displayName", "email", "photoURL", "createdAt", "updatedAt"]
+    },
+    "CraftProgress": {
+      "title": "CraftProgress",
+      "description": "Per-spacecraft exploration and badge progress for an authenticated explorer.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Owner Firebase UID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "craftId": {
+          "type": "string",
+          "description": "Spacecraft identifier.",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "partsVisited": {
+          "type": "array",
+          "description": "List of inspected 3D part identifiers (max 16)."
+        },
+        "motionVisited": {
+          "type": "boolean",
+          "description": "Whether Space Motion mode was viewed."
+        },
+        "timelineVisited": {
+          "type": "boolean",
+          "description": "Whether Timeline view was explored."
+        },
+        "storyCompleted": {
+          "type": "boolean",
+          "description": "Whether all story chapters were read."
+        },
+        "badgeEarnedAt": {
+          "type": "string",
+          "description": "Formatted badge unlock date or empty string.",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when craft progress was updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "craftId",
+        "partsVisited",
+        "motionVisited",
+        "timelineVisited",
+        "storyCompleted",
+        "badgeEarnedAt",
+        "updatedAt"
+      ]
+    },
+    "MissionLogItem": {
+      "title": "MissionLogItem",
+      "description": "Chronological milestone entry recorded for an authenticated explorer.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Owner Firebase UID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "entryId": {
+          "type": "string",
+          "description": "Stable milestone key.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "kind": {
+          "type": "string",
+          "description": "Milestone category.",
+          "enum": [
+            "part-inspected",
+            "all-parts-completed",
+            "motion-watched",
+            "timeline-explored",
+            "story-completed",
+            "badge-earned",
+            "trivia-level-completed"
+          ]
+        },
+        "timestamp": {
+          "type": "integer",
+          "description": "Epoch millisecond timestamp of milestone."
+        },
+        "title": {
+          "type": "string",
+          "description": "Human-readable milestone title.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "detail": {
+          "type": "string",
+          "description": "Human-readable milestone detail.",
+          "maxLength": 500
+        },
+        "craftId": {
+          "type": "string",
+          "description": "Related spacecraft ID or empty string.",
+          "maxLength": 64
+        },
+        "categoryId": {
+          "type": "string",
+          "description": "Related category ID or empty string.",
+          "maxLength": 64
+        },
+        "partId": {
+          "type": "string",
+          "description": "Related part ID or empty string.",
+          "maxLength": 64
+        },
+        "section": {
+          "type": "string",
+          "description": "Related app section or empty string.",
+          "maxLength": 32
+        },
+        "exploreMode": {
+          "type": "string",
+          "description": "Related explore mode or empty string.",
+          "maxLength": 32
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of write."
+        }
+      },
+      "required": [
+        "ownerId",
+        "entryId",
+        "kind",
+        "timestamp",
+        "title",
+        "detail",
+        "craftId",
+        "categoryId",
+        "partId",
+        "section",
+        "exploreMode",
+        "updatedAt"
+      ]
+    },
+    "CustomCraftSave": {
+      "title": "CustomCraftSave",
+      "description": "Saved Spacecraft Builder configuration.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Owner Firebase UID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "core": {
+          "type": "string",
+          "description": "Selected core component ID.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "power": {
+          "type": "string",
+          "description": "Selected power component ID.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "instrument": {
+          "type": "string",
+          "description": "Selected instrument component ID.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "propulsion": {
+          "type": "string",
+          "description": "Selected propulsion component ID.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of write."
+        }
+      },
+      "required": ["ownerId", "core", "power", "instrument", "propulsion", "updatedAt"]
+    },
+    "ChatMessageItem": {
+      "title": "ChatMessageItem",
+      "description": "Saved Mission Specialist AI chat turn for an authenticated explorer.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Owner Firebase UID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "description": "Speaker role in conversation.",
+          "enum": ["user", "model"]
+        },
+        "text": {
+          "type": "string",
+          "description": "Chat message content.",
+          "minLength": 1,
+          "maxLength": 8000
+        },
+        "persona": {
+          "type": "string",
+          "description": "Selected Mission Specialist persona key.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "model": {
+          "type": "string",
+          "description": "Gemini model identifier used.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when message was recorded."
+        }
+      },
+      "required": ["ownerId", "role", "text", "persona", "model", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private explorer profile keyed by Firebase Auth UID."
+    },
+    "/users/{userId}/craftProgress/{craftId}": {
+      "schema": { "$ref": "#/entities/CraftProgress" },
+      "description": "Per-spacecraft exploration milestones and badge status."
+    },
+    "/users/{userId}/missionLogs/{logId}": {
+      "schema": { "$ref": "#/entities/MissionLogItem" },
+      "description": "Chronological log of completed explorer milestones."
+    },
+    "/users/{userId}/customCrafts/{configId}": {
+      "schema": { "$ref": "#/entities/CustomCraftSave" },
+      "description": "Saved custom spacecraft builder configurations."
+    },
+    "/users/{userId}/chatMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessageItem" },
+      "description": "Saved Mission Specialist Gemini chatbot history."
+    }
+  }
+}

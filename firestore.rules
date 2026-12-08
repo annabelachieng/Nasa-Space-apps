@@ -1,0 +1,220 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 120
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 200
+        && data.photoURL is string
+        && data.photoURL.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCraftProgress(data, userId, craftId) {
+      return data.keys().hasAll(['ownerId', 'craftId', 'partsVisited', 'motionVisited', 'timelineVisited', 'storyCompleted', 'badgeEarnedAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'craftId', 'partsVisited', 'motionVisited', 'timelineVisited', 'storyCompleted', 'badgeEarnedAt', 'updatedAt'])
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.craftId == craftId
+        && isValidId(data.craftId)
+        && data.partsVisited is list
+        && data.partsVisited.size() <= 16
+        && (data.partsVisited.size() == 0 || (data.partsVisited[0] is string && data.partsVisited[0].size() <= 64))
+        && data.motionVisited is bool
+        && data.timelineVisited is bool
+        && data.storyCompleted is bool
+        && data.badgeEarnedAt is string
+        && data.badgeEarnedAt.size() <= 64
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMissionLog(data, userId) {
+      return data.keys().hasAll(['ownerId', 'entryId', 'kind', 'timestamp', 'title', 'detail', 'craftId', 'categoryId', 'partId', 'section', 'exploreMode', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'entryId', 'kind', 'timestamp', 'title', 'detail', 'craftId', 'categoryId', 'partId', 'section', 'exploreMode', 'updatedAt'])
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.entryId is string
+        && data.entryId.size() >= 1
+        && data.entryId.size() <= 160
+        && data.kind in ['part-inspected', 'all-parts-completed', 'motion-watched', 'timeline-explored', 'story-completed', 'badge-earned', 'trivia-level-completed']
+        && data.timestamp is int
+        && data.timestamp > 0
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 200
+        && data.detail is string
+        && data.detail.size() <= 500
+        && data.craftId is string
+        && data.craftId.size() <= 64
+        && data.categoryId is string
+        && data.categoryId.size() <= 64
+        && data.partId is string
+        && data.partId.size() <= 64
+        && data.section is string
+        && data.section.size() <= 32
+        && data.exploreMode is string
+        && data.exploreMode.size() <= 32
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomCraft(data, userId) {
+      return data.keys().hasAll(['ownerId', 'core', 'power', 'instrument', 'propulsion', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'core', 'power', 'instrument', 'propulsion', 'updatedAt'])
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.core is string
+        && data.core.size() >= 1
+        && data.core.size() <= 64
+        && data.power is string
+        && data.power.size() >= 1
+        && data.power.size() <= 64
+        && data.instrument is string
+        && data.instrument.size() >= 1
+        && data.instrument.size() <= 64
+        && data.propulsion is string
+        && data.propulsion.size() >= 1
+        && data.propulsion.size() <= 64
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data, userId) {
+      return data.keys().hasAll(['ownerId', 'role', 'text', 'persona', 'model', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'role', 'text', 'persona', 'model', 'createdAt'])
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.role in ['user', 'model']
+        && data.text is string
+        && data.text.size() >= 1
+        && data.text.size() <= 8000
+        && data.persona is string
+        && data.persona.size() >= 1
+        && data.persona.size() <= 64
+        && data.model is string
+        && data.model.size() >= 1
+        && data.model.size() <= 64
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'updatedAt']);
+      allow delete: if false;
+
+      match /craftProgress/{craftId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(craftId);
+        allow list: if isOwner(userId) && isValidId(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(craftId)
+          && isValidCraftProgress(incoming(), userId, craftId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(craftId)
+          && isValidCraftProgress(incoming(), userId, craftId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().craftId == existing().craftId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['partsVisited', 'motionVisited', 'timelineVisited', 'storyCompleted', 'badgeEarnedAt', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(craftId);
+      }
+
+      match /missionLogs/{logId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(logId);
+        allow list: if isOwner(userId) && isValidId(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(logId)
+          && isValidMissionLog(incoming(), userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(logId)
+          && isValidMissionLog(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().entryId == existing().entryId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['timestamp', 'title', 'detail', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(logId);
+      }
+
+      match /customCrafts/{configId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(configId);
+        allow list: if isOwner(userId) && isValidId(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(configId)
+          && isValidCustomCraft(incoming(), userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(configId)
+          && isValidCustomCraft(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['core', 'power', 'instrument', 'propulsion', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(configId);
+      }
+
+      match /chatMessages/{messageId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(messageId);
+        allow list: if isOwner(userId) && isValidId(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(messageId)
+          && isValidChatMessage(incoming(), userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(messageId);
+      }
+    }
+  }
+}

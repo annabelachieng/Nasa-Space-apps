@@ -1,0 +1,96 @@
+/**
+ * Phase 0 Payload-First Security Test Specification for Cosmic Frontlines Firestore Rules.
+ * Run with @firebase/rules-unit-testing against Firestore Emulator when available.
+ */
+export const DIRTY_DOZEN_CASES = [
+  {
+    name: 'Unauthenticated read on /users/alice',
+    path: 'users/alice',
+    operation: 'get',
+    auth: null,
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: 'Unverified email write on /users/alice',
+    path: 'users/alice',
+    operation: 'create',
+    auth: { uid: 'alice', token: { email_verified: false } },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: 'Cross-user PII read by bob on /users/alice',
+    path: 'users/alice',
+    operation: 'get',
+    auth: { uid: 'bob', token: { email_verified: true } },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: 'List enumeration on /users collection',
+    path: 'users',
+    operation: 'list',
+    auth: { uid: 'alice', token: { email_verified: true } },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: 'OwnerId spoofing on craftProgress create',
+    path: 'users/bob/craftProgress/sputnik-1',
+    operation: 'create',
+    auth: { uid: 'bob', token: { email_verified: true } },
+    payload: { ownerId: 'alice', craftId: 'sputnik-1' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: 'Shadow field isAdmin injected on user profile create',
+    path: 'users/alice',
+    operation: 'create',
+    auth: { uid: 'alice', token: { email_verified: true } },
+    payload: { uid: 'alice', isAdmin: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: 'Immutable uid mutation on user profile update',
+    path: 'users/alice',
+    operation: 'update',
+    auth: { uid: 'alice', token: { email_verified: true } },
+    payload: { uid: 'mallory' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: 'Invalid document ID containing colon/dollar',
+    path: 'users/alice/craftProgress/bad:id$1',
+    operation: 'create',
+    auth: { uid: 'alice', token: { email_verified: true } },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: 'Array overflow >16 parts on craftProgress',
+    path: 'users/alice/craftProgress/sputnik-1',
+    operation: 'create',
+    auth: { uid: 'alice', token: { email_verified: true } },
+    payload: { partsVisited: new Array(17).fill('part') },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: 'Client-forged updatedAt timestamp rejected',
+    path: 'users/alice/customCrafts/default',
+    operation: 'create',
+    auth: { uid: 'alice', token: { email_verified: true } },
+    payload: { updatedAt: new Date(0) },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: 'Orphaned missionLog write without parent user doc',
+    path: 'users/alice/missionLogs/log_1',
+    operation: 'create',
+    auth: { uid: 'alice', token: { email_verified: true } },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: 'Oversized chat message text >8000 chars',
+    path: 'users/alice/chatMessages/msg_1',
+    operation: 'create',
+    auth: { uid: 'alice', token: { email_verified: true } },
+    payload: { text: 'x'.repeat(8001) },
+    expected: 'PERMISSION_DENIED',
+  },
+] as const;
